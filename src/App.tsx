@@ -1,9 +1,8 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, type ChangeEvent, type SyntheticEvent } from 'react'
 import { DataTable } from 'primereact/datatable'
-import { Column } from 'primereact/column'
 import { Button } from 'primereact/button'
 import { InputText } from 'primereact/inputtext'
-import { OverlayPanel } from 'primereact/overlaypanel'
+import { Popover } from 'primereact/popover'
 import { Card } from 'primereact/card'
 import { Badge } from 'primereact/badge'
 
@@ -28,6 +27,7 @@ interface ApiResponse {
   }
 }
 
+const cellStyle = { padding: '0.75rem', borderBottom: '1px solid #e1e8ed', textAlign: 'left' as const }
 function App() {
   const [data, setData] = useState<Artwork[]>([])
   const [loading, setLoading] = useState(false)
@@ -37,7 +37,7 @@ function App() {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
   const [selectCount, setSelectCount] = useState('')
   const [darkMode, setDarkMode] = useState(false)
-  const overlayRef = useRef<OverlayPanel>(null)
+  const [overlayOpen, setOverlayOpen] = useState(false)
 
   const rowsPerPage = 12 // API default
 
@@ -64,26 +64,16 @@ function App() {
     }
   }
 
-  const selected = data.filter(item => selectedIds.has(item.id))
+  const selectionKeys = Object.fromEntries(Array.from(selectedIds, id => [String(id), true]))
 
-  const onSelectionChange = (e: { value: Artwork[] }) => {
-    const newSelected = e.value
+  const onSelectionChange = (e: { value: Record<string, boolean> }) => {
     const newIds = new Set(selectedIds)
-    // Remove deselected
-    data.forEach(item => {
-      if (!newSelected.find(s => s.id === item.id)) {
-        newIds.delete(item.id)
-      }
-    })
-    // Add selected
-    newSelected.forEach(item => {
-      newIds.add(item.id)
-    })
+    data.forEach(item => newIds.delete(item.id))
+    Object.keys(e.value).filter(id => e.value[id]).forEach(id => newIds.add(Number(id)))
     setSelectedIds(newIds)
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const onPageChange = (e: any) => {
+  const onPageChange = (e: { page: number }) => {
     setPage(e.page + 1) // PrimeReact pages are 0-based
   }
 
@@ -96,7 +86,7 @@ function App() {
     const newIds = new Set(selectedIds)
     data.slice(0, count).forEach(item => newIds.add(item.id))
     setSelectedIds(newIds)
-    overlayRef.current?.hide()
+    setOverlayOpen(false)
     setSelectCount('')
   }
 
@@ -130,7 +120,7 @@ function App() {
   return (
     <div style={themeStyles}>
       <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
-        <Card style={{ ...cardStyles, marginBottom: '20px' }}>
+        <Card.Root style={{ ...cardStyles, marginBottom: '20px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
             <div>
               <h1 style={{ margin: 0, color: darkMode ? '#ffffff' : '#2c3e50' }}>Art Institute of Chicago Artworks</h1>
@@ -139,42 +129,28 @@ function App() {
               </p>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Button
-                icon={darkMode ? 'pi pi-sun' : 'pi pi-moon'}
-                onClick={toggleDarkMode}
-                className="p-button-rounded p-button-outlined"
-                tooltip={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-                tooltipOptions={{ position: 'bottom' }}
-              />
-              <Badge value={selectedIds.size} severity="info" />
+              <Button onClick={toggleDarkMode} rounded variant="outlined" title={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'} aria-label={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}>
+                <i className={darkMode ? 'pi pi-sun' : 'pi pi-moon'} />
+              </Button>
+              <Badge severity="info">{selectedIds.size}</Badge>
               <span>Selected</span>
               {selectedIds.size > 0 && (
-                <Button 
-                  label="Clear Selection" 
-                  icon="pi pi-times" 
-                  size="small" 
-                  onClick={clearSelection}
-                  className="p-button-outlined p-button-danger"
-                />
+                <Button size="small" variant="outlined" severity="danger" onClick={clearSelection}>
+                  <i className="pi pi-times" /> Clear Selection
+                </Button>
               )}
             </div>
           </div>
-        </Card>
+        </Card.Root>
 
-        <Card style={cardStyles}>
+        <Card.Root style={cardStyles}>
           <div style={{ marginBottom: '15px', display: 'flex', gap: '10px', alignItems: 'center' }}>
-            <Button
-              label="Custom Select"
-              icon="pi pi-plus"
-              onClick={(e) => overlayRef.current?.toggle(e)}
-              className="p-button-outlined"
-            />
-            <OverlayPanel ref={overlayRef} style={{ 
-              width: '300px',
-              backgroundColor: darkMode ? '#2d2d2d' : '#ffffff',
-              color: darkMode ? '#ffffff' : '#2c3e50',
-              border: darkMode ? '1px solid #444' : '1px solid #e1e8ed'
-            }}>
+            <Popover.Root open={overlayOpen} onOpenChange={(event: { value?: boolean }) => setOverlayOpen(event.value ?? false)}>
+              <Popover.Trigger asChild>
+                <Button variant="outlined"><i className="pi pi-plus" /> Custom Select</Button>
+              </Popover.Trigger>
+              <Popover.Portal><Popover.Positioner>
+                <Popover.Popup style={{ width: '300px', backgroundColor: darkMode ? '#2d2d2d' : '#ffffff', color: darkMode ? '#ffffff' : '#2c3e50', border: darkMode ? '1px solid #444' : '1px solid #e1e8ed' }}>
               <div style={{ padding: '15px' }}>
                 <h4 style={{ marginTop: 0, color: darkMode ? '#ffffff' : '#2c3e50' }}>Select First N Rows</h4>
                 <p style={{ margin: '10px 0', color: darkMode ? '#cccccc' : '#666' }}>
@@ -184,7 +160,7 @@ function App() {
                   <InputText
                     id="selectCount"
                     value={selectCount}
-                    onChange={(e) => setSelectCount(e.target.value)}
+                    onChange={(e: ChangeEvent<HTMLInputElement>) => setSelectCount(e.target.value)}
                     placeholder="Enter number"
                     type="number"
                     min="1"
@@ -196,10 +172,11 @@ function App() {
                       border: darkMode ? '1px solid #555' : '1px solid #ced4da'
                     }}
                   />
-                  <Button label="Select" onClick={handleCustomSelect} />
+                  <Button onClick={handleCustomSelect}>Select</Button>
                 </div>
               </div>
-            </OverlayPanel>
+                  </Popover.Popup></Popover.Positioner></Popover.Portal>
+            </Popover.Root>
           </div>
 
           {error && (
@@ -212,47 +189,75 @@ function App() {
               border: darkMode ? '1px solid #662222' : '1px solid #fcc'
             }}>
               {error}
-              <Button 
-                label="Retry" 
-                icon="pi pi-refresh" 
-                size="small" 
-                onClick={() => fetchData(page)}
-                style={{ marginLeft: '10px' }}
-              />
+              <Button size="small" onClick={() => fetchData(page)} style={{ marginLeft: '10px' }}>
+                <i className="pi pi-refresh" /> Retry
+              </Button>
             </div>
           )}
 
-          <DataTable
-            value={data}
+          <DataTable.Root
+            data={data}
             loading={loading}
             selectionMode="multiple"
-            selection={selected}
+            selectionKeys={selectionKeys}
             onSelectionChange={onSelectionChange}
             dataKey="id"
             paginator
             rows={rowsPerPage}
             totalRecords={totalRecords}
             lazy
-            onPage={onPageChange}
-            first={(page - 1) * rowsPerPage}
-            responsiveLayout="scroll"
-            emptyMessage="No artworks found."
-            loadingIcon="pi pi-spin pi-spinner"
-            style={{ 
-              fontSize: '14px',
-              backgroundColor: darkMode ? '#2d2d2d' : '#ffffff',
-              color: darkMode ? '#ffffff' : '#2c3e50'
-            }}
+            page={page - 1}
+            onPageChange={onPageChange}
+            style={{ fontSize: '14px', backgroundColor: darkMode ? '#2d2d2d' : '#ffffff', color: darkMode ? '#ffffff' : '#2c3e50' }}
           >
-            <Column selectionMode="multiple" headerStyle={{ width: '3rem' }} />
-            <Column field="title" header="Title" style={{ minWidth: '200px' }} />
-            <Column field="place_of_origin" header="Place of Origin" style={{ minWidth: '150px' }} />
-            <Column field="artist_display" header="Artist" style={{ minWidth: '200px' }} />
-            <Column field="inscriptions" header="Inscriptions" body={inscriptionsTemplate} style={{ minWidth: '150px' }} />
-            <Column field="date_start" header="Date Start" style={{ minWidth: '100px' }} />
-            <Column field="date_end" header="Date End" style={{ minWidth: '100px' }} />
-          </DataTable>
-        </Card>
+            <DataTable.Table style={{ width: '100%', borderCollapse: 'collapse' }}>
+              <DataTable.THead>
+                <DataTable.THeadRow style={{ fontWeight: 600 }}>
+                  <DataTable.THeadCell style={{ ...cellStyle, width: '3rem' }}>
+                    <DataTable.Selection>{({ isAllSelected, toggleAll }: { isAllSelected: boolean; toggleAll: (event: SyntheticEvent) => void }) => (
+                      <input type="checkbox" checked={isAllSelected} onChange={toggleAll} aria-label="Select all rows on this page" />
+                    )}</DataTable.Selection>
+                  </DataTable.THeadCell>
+                  <DataTable.THeadCell style={cellStyle}>Title</DataTable.THeadCell>
+                  <DataTable.THeadCell style={cellStyle}>Place of Origin</DataTable.THeadCell>
+                  <DataTable.THeadCell style={cellStyle}>Artist</DataTable.THeadCell>
+                  <DataTable.THeadCell style={cellStyle}>Inscriptions</DataTable.THeadCell>
+                  <DataTable.THeadCell style={cellStyle}>Date Start</DataTable.THeadCell>
+                  <DataTable.THeadCell style={cellStyle}>Date End</DataTable.THeadCell>
+                </DataTable.THeadRow>
+              </DataTable.THead>
+              <DataTable.TBody>
+                {({ item }) => {
+                  const artwork = item as unknown as Artwork
+                  return (
+                    <DataTable.Row>
+                      <DataTable.Cell style={{ ...cellStyle, width: '3rem' }}>
+                        <DataTable.Selection>{({ isSelected, toggle }: { isSelected: boolean; toggle: (event: SyntheticEvent) => void }) => (
+                          <input type="checkbox" checked={isSelected} onChange={toggle} aria-label={`Select ${artwork.title}`} />
+                        )}</DataTable.Selection>
+                      </DataTable.Cell>
+                      <DataTable.Cell style={cellStyle}>{artwork.title}</DataTable.Cell>
+                      <DataTable.Cell style={cellStyle}>{artwork.place_of_origin}</DataTable.Cell>
+                      <DataTable.Cell style={cellStyle}>{artwork.artist_display}</DataTable.Cell>
+                      <DataTable.Cell style={cellStyle}>{inscriptionsTemplate(artwork)}</DataTable.Cell>
+                      <DataTable.Cell style={cellStyle}>{artwork.date_start}</DataTable.Cell>
+                      <DataTable.Cell style={cellStyle}>{artwork.date_end}</DataTable.Cell>
+                    </DataTable.Row>
+                  )
+                }}
+              </DataTable.TBody>
+            </DataTable.Table>
+            <DataTable.Pagination>
+              {({ page: currentPage, pageCount, canPrev, canNext, onPageChange: goToPage }: { page: number; pageCount: number; canPrev: boolean; canNext: boolean; onPageChange: (event: SyntheticEvent, page: number) => void }) => (
+                <div style={{ display: 'flex', gap: '10px', alignItems: 'center', justifyContent: 'center', padding: '15px' }}>
+                  <Button size="small" disabled={!canPrev} onClick={(e: SyntheticEvent) => goToPage(e, currentPage - 1)}>Prev</Button>
+                  <span>Page {currentPage + 1} of {pageCount}</span>
+                  <Button size="small" disabled={!canNext} onClick={(e: SyntheticEvent) => goToPage(e, currentPage + 1)}>Next</Button>
+                </div>
+              )}
+            </DataTable.Pagination>
+          </DataTable.Root>
+        </Card.Root>
       </div>
     </div>
   )
